@@ -3,6 +3,7 @@
 #include <string.h>
 #include <stdint.h>
 #include <cmath>
+#include <vector>
 
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
@@ -13,13 +14,13 @@
 #include "filters.h"
 
 // unity build
-#include "blur.cpp"
-#include "kuwahara.cpp"
-#include "histogram.cpp"
-#include "brightness.cpp"
-#include "gamma.cpp"
-#include "median.cu"
-#include "canny.cu"
+// #include "blur.cpp"
+// #include "kuwahara.cpp"
+// #include "histogram.cpp"
+// #include "brightness.cpp"
+// #include "gamma.cpp"
+#include "median.cpp"
+#include "canny.cpp"
 
 struct Image
 {
@@ -57,7 +58,7 @@ static void print_help(FILE *out)
                "filters:\n");
   
   for (int k = 1; k < FILTER_COUNT; ++k)
-  	fprintf(out, "  -filter:%-10s %s\n", filter_descs[k].name, filter_descs[k].params_help);
+    fprintf(out, "  -filter:%-10s %s\n", filter_descs[k].name, filter_descs[k].params_help);
   
   fprintf(out,
           "\n"
@@ -141,19 +142,18 @@ int main(int argc, char **argv)
   const FilterDesc *desc = &filter_descs[kind];
 
   size_t bytes = (size_t)img.width * img.height * 3;
+  std::vector<uint8_t> result(bytes);
 
-  uint8_t * result =(uint8_t *) malloc(bytes);
+  desc->run(&params, img.raw, result.data(), img.width, img.height);
 
-  desc->run(&params, img.raw, result, img.width, img.height);
-
-  if (!stbi_write_png(out_path, img.width, img.height, 3, result, img.width * 3))
+  if (!stbi_write_png(out_path, img.width, img.height, 3, result.data(), img.width * 3))
   {
     fprintf(stderr, "write error: failed to write `%s`.\n", out_path);
+    stbi_image_free(img.raw);
     return 1;
   }
   printf("%s: wrote `%s`\n", desc->name, out_path);
 
-  free(result);
   stbi_image_free(img.raw);
   return 0;
 }

@@ -5,7 +5,7 @@ histogram_kernel(const uint8_t *in, uint32_t *d_hist, int width, int height, int
 {
   __shared__ uint32_t hist[256];
 
-  int tid = threadIdx.y * blockDim.x + threadIdx.x;
+  int tid = threadIdx.y  * blockDim.x + threadIdx.x;
   int threads_per_block = blockDim.x * blockDim.y;
 
   for (int c = tid; c < 256; c += threads_per_block)
@@ -90,10 +90,11 @@ cdf_kernel(const uint32_t *d_hist, uint8_t *d_fval, int width, int height, int t
   }
   __syncthreads();
 
-  float num = sum - cdf_min;
-  float den = total_pixels - cdf_min;
+  float num = (sum>cdf_min) ? float(sum - cdf_min): 0.0f;
+  float den = (float)(total_pixels - cdf_min);
   float val = 0;
   if (den != 0) val = (num / den) * 255.0f + 0.5f;
+  if(val>255.0f) val=255.0f;
   d_fval[tid] = (uint8_t)val;
 }
 

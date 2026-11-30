@@ -143,14 +143,42 @@ int main(int argc, char **argv)
   size_t bytes = (size_t)img.width * img.height * 3;
   uint8_t *d_in = 0, *d_out = 0;
 
+  // CUDA events: all recorded on the default stream, so each interval
+  // measures real GPU-side time between the two points
+  cudaEvent_t ev_start, ev_h2d, ev_run, ev_d2h;
+  cudaEventCreate(&ev_start);
+  cudaEventCreate(&ev_h2d);
+  cudaEventCreate(&ev_run);
+  cudaEventCreate(&ev_d2h);
+
   cudaMalloc(&d_in,  bytes);
   cudaMalloc(&d_out, bytes);
-  cudaMemcpy(d_in, img.raw, bytes, cudaMemcpyHostToDevice);
 
+  cudaEventRecord(ev_start);
+  cudaMemcpy(d_in, img.raw, bytes, cudaMemcpyHostToDevice);
+  cudaEventRecord(ev_h2d);
+
+  // each filter_run_* launches its kernels (and does any internal allocs)
+  // on the default stream, so ev_run marks the end of all of that work
   desc->run(&params, d_in, d_out, img.width, img.height);
+  cudaEventRecord(ev_run);
 
   uint8_t *result = (uint8_t *)malloc(bytes);
   cudaMemcpy(result, d_out, bytes, cudaMemcpyDeviceToHost);
+  cudaEventRecord(ev_d2h);
+  cudaEventSynchronize(ev_d2h);
+
+  float ms_h2d = 0.0f, ms_run = 0.0f, ms_d2h = 0.0f;
+  cudaEventElapsedTime(&ms_h2d, ev_start, ev_h2d);
+  cudaEventElapsedTime(&ms_run, ev_h2d,   ev_run);
+  cudaEventElapsedTime(&ms_d2h, ev_run,   ev_d2h);
+  printf("%s: H2D %.3f ms | filter %.3f ms | D2H %.3f ms (%dx%d, gpu)\n",
+         desc->name, ms_h2d, ms_run, ms_d2h, img.width, img.height);
+
+  cudaEventDestroy(ev_start);
+  cudaEventDestroy(ev_h2d);
+  cudaEventDestroy(ev_run);
+  cudaEventDestroy(ev_d2h);
 
   if (!stbi_write_png(out_path, img.width, img.height, 3, result, img.width * 3))
   {

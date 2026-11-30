@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <cmath>
 #include <vector>
+#include <chrono>
 
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
@@ -14,11 +15,11 @@
 #include "filters.h"
 
 // unity build
-// #include "blur.cpp"
-// #include "kuwahara.cpp"
-// #include "histogram.cpp"
-// #include "brightness.cpp"
-// #include "gamma.cpp"
+#include "blur.cpp"
+#include "kuwahara.cpp"
+#include "histogram.cpp"
+#include "brightness.cpp"
+#include "gamma.cpp"
 #include "median.cpp"
 #include "canny.cpp"
 
@@ -144,7 +145,11 @@ int main(int argc, char **argv)
   size_t bytes = (size_t)img.width * img.height * 3;
   std::vector<uint8_t> result(bytes);
 
+  auto t0 = std::chrono::steady_clock::now();
   desc->run(&params, img.raw, result.data(), img.width, img.height);
+  auto t1 = std::chrono::steady_clock::now();
+  double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+  printf("%s: %.2f ms (%dx%d, cpu)\n", desc->name, ms, img.width, img.height);
 
   if (!stbi_write_png(out_path, img.width, img.height, 3, result.data(), img.width * 3))
   {
